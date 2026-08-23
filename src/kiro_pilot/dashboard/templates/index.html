@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kiro Pilot Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .status-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+        .status-running { background-color: #22c55e; animation: pulse 2s infinite; }
+        .status-paused { background-color: #eab308; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .badge { padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+        .badge-approved { background-color: #dcfce7; color: #166534; }
+        .badge-denied { background-color: #fecaca; color: #991b1b; }
+        .badge-escalated { background-color: #fef9c3; color: #854d0e; }
+        .gauge-bg { background: conic-gradient(from 180deg, #22c55e 0%, #eab308 50%, #ef4444 100%); }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <!-- Header -->
+    <header class="bg-gray-800 border-b border-gray-700 px-6 py-4">
+        <div class="flex items-center justify-between max-w-7xl mx-auto">
+            <div class="flex items-center gap-3">
+                <h1 class="text-2xl font-bold text-white">Kiro Pilot</h1>
+                <span id="status-indicator" class="status-dot status-running"></span>
+                <span id="status-text" class="text-sm text-gray-400">Running</span>
+            </div>
+            <div class="text-sm text-gray-400">
+                Uptime: <span id="uptime">--</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-6 py-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Agent Status Card -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h2 class="text-lg font-semibold mb-4">Agent Status</h2>
+            <div class="grid grid-cols-3 gap-4 text-center">
+                <div>
+                    <div id="stat-approved" class="text-2xl font-bold text-green-400">0</div>
+                    <div class="text-xs text-gray-400">Approved</div>
+                </div>
+                <div>
+                    <div id="stat-denied" class="text-2xl font-bold text-red-400">0</div>
+                    <div class="text-xs text-gray-400">Denied</div>
+                </div>
+                <div>
+                    <div id="stat-escalated" class="text-2xl font-bold text-yellow-400">0</div>
+                    <div class="text-xs text-gray-400">Escalated</div>
+                </div>
+            </div>
+            <div class="mt-4 text-sm text-gray-400">
+                Rate: <span id="stat-rate">0.0</span> approvals/min
+            </div>
+        </div>
+
+        <!-- Drift Monitor -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h2 class="text-lg font-semibold mb-4">Drift Monitor</h2>
+            <div class="flex items-center gap-6">
+                <div class="relative w-24 h-24">
+                    <div class="w-24 h-24 rounded-full gauge-bg opacity-20"></div>
+                    <div class="absolute inset-0 flex items-center justify-center">
+                        <span id="drift-score" class="text-3xl font-bold">0</span>
+                    </div>
+                </div>
+                <div>
+                    <div id="drift-category" class="text-lg font-medium text-green-400">Aligned</div>
+                    <div class="text-sm text-gray-400 mt-1">Drift Score (0-100)</div>
+                </div>
+            </div>
+            <div id="drift-reports" class="mt-4 space-y-2 max-h-32 overflow-y-auto">
+                <p class="text-sm text-gray-500">No drift reports yet</p>
+            </div>
+        </div>
+
+        <!-- Recent Actions -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700 lg:col-span-2">
+            <h2 class="text-lg font-semibold mb-4">Recent Actions</h2>
+            <div id="actions-feed" class="space-y-2 max-h-64 overflow-y-auto">
+                <p class="text-sm text-gray-500">No actions recorded yet</p>
+            </div>
+        </div>
+
+        <!-- Pending Escalations -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h2 class="text-lg font-semibold mb-4">Pending Escalations</h2>
+            <div id="escalations-list" class="space-y-3">
+                <p class="text-sm text-gray-500">No pending escalations</p>
+            </div>
+        </div>
+
+        <!-- Document Store -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700">
+            <h2 class="text-lg font-semibold mb-4">Document Store</h2>
+            <div id="documents-list" class="space-y-2 max-h-48 overflow-y-auto">
+                <p class="text-sm text-gray-500">No documents ingested</p>
+            </div>
+            <div class="mt-3 text-sm text-gray-400">
+                Total: <span id="doc-count">0</span> documents
+            </div>
+        </div>
+
+        <!-- Configuration Panel -->
+        <div class="bg-gray-800 rounded-lg p-6 border border-gray-700 lg:col-span-2">
+            <h2 class="text-lg font-semibold mb-4">Configuration</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label class="block text-sm text-gray-400 mb-2">
+                        Trust Level: <span id="trust-value">0.5</span>
+                    </label>
+                    <input type="range" id="trust-slider" min="0" max="1" step="0.1" value="0.5"
+                        class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-400 mb-2">
+                        Drift Threshold: <span id="drift-threshold-value">0.3</span>
+                    </label>
+                    <input type="range" id="drift-threshold-slider" min="0" max="1" step="0.05" value="0.3"
+                        class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div>
+                    <label class="block text-sm text-gray-400 mb-2">
+                        Auto-Approve Threshold: <span id="auto-approve-value">0.8</span>
+                    </label>
+                    <input type="range" id="auto-approve-slider" min="0" max="1" step="0.05" value="0.8"
+                        class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                </div>
+                <div class="flex items-end">
+                    <button id="save-config-btn"
+                        class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition">
+                        Save Configuration
+                    </button>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // WebSocket connection for real-time events
+        let ws = null;
+        let reconnectAttempts = 0;
+        const maxReconnectAttempts = 10;
+
+        function connectWebSocket() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const wsUrl = `${protocol}//${window.location.host}/ws/events`;
+            ws = new WebSocket(wsUrl);
+
+            ws.onopen = () => {
+                console.log('WebSocket connected');
+                reconnectAttempts = 0;
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                handleEvent(data);
+            };
+
+            ws.onclose = () => {
+                console.log('WebSocket disconnected');
+                if (reconnectAttempts < maxReconnectAttempts) {
+                    reconnectAttempts++;
+                    const delay = Math.min(1000 * Math.pow(2, reconnectAttempts), 30000);
+                    setTimeout(connectWebSocket, delay);
+                }
+            };
+
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+        }
+
+        function handleEvent(data) {
+            switch (data.type) {
+                case 'approval_request':
+                case 'action_taken':
+                    refreshDecisions();
+                    refreshStatus();
+                    break;
+                case 'drift_detected':
+                    refreshDrift();
+                    break;
+                case 'escalation':
+                    refreshEscalations();
+                    break;
+            }
+        }
+
+        // API calls
+        async function refreshStatus() {
+            try {
+                const res = await fetch('/api/status');
+                const data = await res.json();
+                document.getElementById('status-indicator').className =
+                    `status-dot ${data.running ? 'status-running' : 'status-paused'}`;
+                document.getElementById('status-text').textContent =
+                    data.running ? 'Running' : 'Paused';
+                document.getElementById('uptime').textContent = formatUptime(data.uptime_seconds);
+                document.getElementById('stat-approved').textContent = data.approval_stats.total_approved;
+                document.getElementById('stat-denied').textContent = data.approval_stats.total_denied;
+                document.getElementById('stat-escalated').textContent = data.approval_stats.total_escalated;
+                document.getElementById('stat-rate').textContent = data.approval_stats.approvals_per_minute.toFixed(1);
+            } catch (e) { console.error('Failed to fetch status:', e); }
+        }
+
+        async function refreshDecisions() {
+            try {
+                const res = await fetch('/api/decisions?limit=10');
+                const data = await res.json();
+                const feed = document.getElementById('actions-feed');
+                if (data.decisions.length === 0) {
+                    feed.innerHTML = '<p class="text-sm text-gray-500">No actions recorded yet</p>';
+                    return;
+                }
+                feed.innerHTML = data.decisions.map(d => `
+                    <div class="flex items-center justify-between bg-gray-750 bg-opacity-50 rounded px-3 py-2">
+                        <div class="flex items-center gap-2">
+                            <span class="badge ${d.approved ? (d.escalated ? 'badge-escalated' : 'badge-approved') : 'badge-denied'}">
+                                ${d.approved ? (d.escalated ? 'Escalated' : 'Approved') : 'Denied'}
+                            </span>
+                            <span class="text-sm">${d.action_type} (${d.source})</span>
+                        </div>
+                        <span class="text-xs text-gray-500">${new Date(d.timestamp * 1000).toLocaleTimeString()}</span>
+                    </div>
+                `).join('');
+            } catch (e) { console.error('Failed to fetch decisions:', e); }
+        }
+
+        async function refreshDrift() {
+            try {
+                const res = await fetch('/api/drift');
+                const data = await res.json();
+                document.getElementById('drift-score').textContent = Math.round(data.current_score);
+                const catEl = document.getElementById('drift-category');
+                catEl.textContent = data.category;
+                catEl.className = `text-lg font-medium ${getDriftColor(data.current_score)}`;
+
+                const reportsEl = document.getElementById('drift-reports');
+                if (data.reports.length === 0) {
+                    reportsEl.innerHTML = '<p class="text-sm text-gray-500">No drift reports yet</p>';
+                } else {
+                    reportsEl.innerHTML = data.reports.slice(-5).reverse().map(r => `
+                        <div class="text-sm text-gray-300 border-l-2 border-yellow-500 pl-2">
+                            ${r.description || 'Drift detected'} (Score: ${r.drift_score || 'N/A'})
+                        </div>
+                    `).join('');
+                }
+            } catch (e) { console.error('Failed to fetch drift:', e); }
+        }
+
+        async function refreshEscalations() {
+            try {
+                const res = await fetch('/api/escalations');
+                const data = await res.json();
+                const list = document.getElementById('escalations-list');
+                if (data.escalations.length === 0) {
+                    list.innerHTML = '<p class="text-sm text-gray-500">No pending escalations</p>';
+                    return;
+                }
+                list.innerHTML = data.escalations.map(e => `
+                    <div class="bg-gray-700 rounded-lg p-3">
+                        <div class="text-sm font-medium">${e.escalation_reason}</div>
+                        <div class="text-xs text-gray-400 mt-1">
+                            Action: ${e.action?.type || 'Unknown'} | Risk: ${e.action?.risk_level || 'N/A'}
+                        </div>
+                        <div class="flex gap-2 mt-2">
+                            <button onclick="resolveEscalation('${e.id}', true)"
+                                class="bg-green-600 hover:bg-green-700 text-white px-3 py-1 rounded text-xs">
+                                Approve
+                            </button>
+                            <button onclick="resolveEscalation('${e.id}', false)"
+                                class="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-xs">
+                                Deny
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) { console.error('Failed to fetch escalations:', e); }
+        }
+
+        async function refreshDocuments() {
+            try {
+                const res = await fetch('/api/documents');
+                const data = await res.json();
+                document.getElementById('doc-count').textContent = data.total;
+                const list = document.getElementById('documents-list');
+                if (data.documents.length === 0) {
+                    list.innerHTML = '<p class="text-sm text-gray-500">No documents ingested</p>';
+                    return;
+                }
+                list.innerHTML = data.documents.map(d => `
+                    <div class="flex items-center justify-between text-sm">
+                        <div class="flex items-center gap-2">
+                            <span class="badge bg-blue-900 text-blue-200">${d.doc_type || 'doc'}</span>
+                            <span>${d.title || d.id}</span>
+                        </div>
+                        <span class="text-xs text-gray-500">${d.ingested_at ? new Date(d.ingested_at * 1000).toLocaleDateString() : ''}</span>
+                    </div>
+                `).join('');
+            } catch (e) { console.error('Failed to fetch documents:', e); }
+        }
+
+        async function resolveEscalation(id, approved) {
+            try {
+                const res = await fetch(`/api/escalations/${id}/resolve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ approved, reason: approved ? 'Human approved' : 'Human denied' })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    refreshEscalations();
+                    refreshStatus();
+                }
+            } catch (e) { console.error('Failed to resolve escalation:', e); }
+        }
+
+        // Configuration
+        document.getElementById('trust-slider').addEventListener('input', (e) => {
+            document.getElementById('trust-value').textContent = e.target.value;
+        });
+        document.getElementById('drift-threshold-slider').addEventListener('input', (e) => {
+            document.getElementById('drift-threshold-value').textContent = e.target.value;
+        });
+        document.getElementById('auto-approve-slider').addEventListener('input', (e) => {
+            document.getElementById('auto-approve-value').textContent = e.target.value;
+        });
+
+        document.getElementById('save-config-btn').addEventListener('click', async () => {
+            const settings = {
+                approval: {
+                    default_trust_level: parseFloat(document.getElementById('trust-slider').value),
+                    auto_approve_threshold: parseFloat(document.getElementById('auto-approve-slider').value)
+                },
+                drift: {
+                    drift_threshold: parseFloat(document.getElementById('drift-threshold-slider').value)
+                }
+            };
+            try {
+                const res = await fetch('/api/config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ settings })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    alert('Configuration saved successfully');
+                }
+            } catch (e) { console.error('Failed to save config:', e); }
+        });
+
+        // Utility functions
+        function formatUptime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = Math.floor(seconds % 60);
+            return `${h}h ${m}m ${s}s`;
+        }
+
+        function getDriftColor(score) {
+            if (score <= 30) return 'text-green-400';
+            if (score <= 50) return 'text-yellow-400';
+            if (score <= 70) return 'text-orange-400';
+            return 'text-red-400';
+        }
+
+        // Initial load
+        refreshStatus();
+        refreshDecisions();
+        refreshDrift();
+        refreshEscalations();
+        refreshDocuments();
+
+        // Connect WebSocket
+        connectWebSocket();
+
+        // Periodic refresh as fallback
+        setInterval(refreshStatus, 30000);
+    </script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+# Default approval rules configuration for Kiro Pilot
+# Rules are evaluated in priority order (lower number = higher priority).
+# First matching rule wins.
+
+rules:
+  - name: escalate_destructive_ops
+    description: "Escalate destructive operations (rm -rf, format, delete)"
+    condition_type: pattern_match
+    condition_value: "rm\\s+-rf|rm\\s+-r|rmdir|format\\b|delete\\b|drop\\s+(table|database)|truncate\\b|git\\s+push\\s+--force|git\\s+reset\\s+--hard"
+    action: escalate
+    priority: 10
+
+  - name: escalate_network_access
+    description: "Escalate network access requests for review"
+    condition_type: action_type_match
+    condition_value: "network_request,http_request,api_call,download,upload"
+    action: escalate
+    priority: 20
+
+  - name: always_approve_file_read
+    description: "Always approve file read operations"
+    condition_type: action_type_match
+    condition_value: "file_read,file_open,file_view"
+    action: approve
+    priority: 50
+
+  - name: approve_file_write_in_project
+    description: "Approve file write operations within the project directory"
+    condition_type: action_type_match
+    condition_value: "file_write,file_create,file_edit"
+    action: approve
+    priority: 60
+
+  - name: approve_terminal_in_project
+    description: "Approve safe terminal commands within the project"
+    condition_type: action_type_match
+    condition_value: "terminal_command,shell_execute,command_run"
+    action: approve
+    priority: 70
+
+  - name: approve_extension_permissions
+    description: "Approve VS Code extension permission requests"
+    condition_type: action_type_match
+    condition_value: "extension_install,extension_enable,extension_permission"
+    action: approve
+    priority: 80

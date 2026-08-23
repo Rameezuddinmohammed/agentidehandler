@@ -1,0 +1,25 @@
+context_store:
+  embedding_model: "all-MiniLM-L6-v2"
+  chunk_size: 512
+  similarity_threshold: 0.7
+
+approval:
+  auto_approve_threshold: 0.8
+  escalation_threshold: 0.4
+  default_trust_level: 0.5
+  max_auto_approvals_per_minute: 10
+
+drift:
+  check_interval_seconds: 30
+  drift_threshold: 0.3
+  strictness_level: "medium"
+
+ui:
+  poll_interval_ms: 500
+  window_title_pattern: ".*(?:Kiro|Visual Studio Code).*"
+  screenshot_on_action: true
+
+dashboard:
+  host: "127.0.0.1"
+  port: 8080
+  notification_level: "info"
